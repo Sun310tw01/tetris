@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>네온 테트리스 (Neon Tetris)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Pretendard / Noto Sans KR 느낌의 Inter + Noto Sans KR) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        /* 커스텀 다크 네온 아케이드 스타일 */
+        :root {
+            --bg-dark: #070b14;
+            --panel-bg: rgba(15, 23, 42, 0.85);
+            --border-neon: rgba(56, 189, 248, 0.35);
+            --glow-cyan: 0 0 15px rgba(34, 211, 238, 0.45);
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #172554 0%, #070b14 60%, #020617 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        .font-display {
+            font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+        }
+
+        /* 유리질 네온 패널 */
+        .neon-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-neon);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(56, 189, 248, 0.08);
+            backdrop-filter: blur(8px);
+        }
+
+        /* 게임 보드 캔버스 컨테이너 */
+        .board-frame {
+            border: 2px solid rgba(56, 189, 248, 0.6);
+            box-shadow: 0 0 25px rgba(14, 165, 233, 0.3), inset 0 0 20px rgba(0, 0, 0, 0.8);
+            background-color: #030712;
+        }
+
+        /* 아케이드 버튼 효과 */
+        .arcade-btn {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%);
+            border: 1px solid rgba(94, 234, 212, 0.35);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(2px) scale(0.96);
+            background: linear-gradient(180deg, rgba(14, 165, 233, 0.35) 0%, rgba(15, 23, 42, 0.95) 100%);
+            box-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
+            border-color: rgba(34, 211, 238, 0.8);
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.55);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+
+        .primary-btn:hover {
+            filter: brightness(1.1);
+            box-shadow: 0 0 28px rgba(6, 182, 212, 0.8);
+            transform: translateY(-1px);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        /* 네온 텍스트 효과 */
+        .neon-title {
+            text-shadow: 0 0 12px rgba(34, 211, 238, 0.85), 0 0 28px rgba(59, 130, 246, 0.55);
+        }
+
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- 헤더 타이틀 -->
+    <header class="w-full max-w-2xl flex items-center justify-between mb-3 px-2">
+        <div class="flex items-center gap-2">
+            <div class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+            <h1 class="text-xl sm:text-2xl font-black tracking-wider neon-title font-display text-cyan-300">
+                TETRIS <span class="text-xs sm:text-sm font-semibold text-slate-300 font-sans tracking-normal">네온 아케이드</span>
+            </h1>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="pauseTopBtn" type="button" class="arcade-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-cyan-200 flex items-center gap-1.5 cursor-pointer" title="일시정지 (P)">
+                <span>일시정지</span>
+                <span class="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 border border-cyan-500/30">P</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 게임 컨테이너 -->
+    <main class="w-full max-w-2xl flex flex-col md:flex-row items-center md:items-start justify-center gap-3 sm:gap-5">
+
+        <!-- 왼쪽 사이드바 (홀드 & 모바일에서는 상단 요약) -->
+        <aside class="w-full md:w-36 flex flex-row md:flex-col gap-2 sm:gap-3 order-2 md:order-1 justify-center">
+            <!-- 홀드 패널 -->
+            <div class="neon-panel rounded-2xl p-2.5 sm:p-3 flex-1 md:flex-none flex flex-col items-center">
+                <div class="w-full flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-bold text-cyan-300 tracking-wide">홀드</span>
+                    <span class="hidden sm:inline text-[10px] text-slate-400 font-mono">C / Shift</span>
+                </div>
+                <canvas id="holdCanvas" width="96" height="72" class="w-20 h-15 sm:w-24 sm:h-[72px] rounded-lg bg-slate-950/70 border border-slate-800"></canvas>
+            </div>
+
+            <!-- 모바일에서 점수/레벨/줄을 compact하게 보여주고 데스크톱에선 오른쪽 패널에 표시 -->
+            <div class="neon-panel rounded-2xl p-2.5 sm:p-3 flex-1 md:hidden flex flex-col justify-center gap-1">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">점수</span>
+                    <span id="scoreMobile" class="font-display font-bold text-cyan-300">0</span>
+                </div>
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">최고</span>
+                    <span id="highScoreMobile" class="font-display font-bold text-amber-300">0</span>
+                </div>
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">레벨</span>
+                    <span id="levelMobile" class="font-display font-bold text-emerald-300">1</span>
+                </div>
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">줄</span>
+                    <span id="linesMobile" class="font-display font-bold text-fuchsia-300">0</span>
+                </div>
+            </div>
+
+            <!-- 모바일 다음 블록 패널 -->
+            <div class="neon-panel rounded-2xl p-2.5 sm:p-3 flex-1 md:hidden flex flex-col items-center">
+                <span class="text-xs font-bold text-cyan-300 tracking-wide mb-1.5">다음 블록</span>
+                <canvas id="nextCanvasMobile" width="96" height="72" class="w-20 h-15 rounded-lg bg-slate-950/70 border border-slate-800"></canvas>
+            </div>
+
+            <!-- 데스크톱 조작키 안내 -->
+            <div class="hidden md:flex neon-panel rounded-2xl p-3 flex-col gap-1.5 text-[11px] text-slate-300">
+                <div class="font-bold text-cyan-300 mb-0.5 border-b border-slate-700/80 pb-1">조작법</div>
+                <div class="flex justify-between"><span>이동</span><span class="text-slate-100 font-mono">← / →</span></div>
+                <div class="flex justify-between"><span>시계 회전</span><span class="text-slate-100 font-mono">↑ / X</span></div>
+                <div class="flex justify-between"><span>반시계 회전</span><span class="text-slate-100 font-mono">Z</span></div>
+                <div class="flex justify-between"><span>소프트 드롭</span><span class="text-slate-100 font-mono">↓</span></div>
+                <div class="flex justify-between"><span>하드 드롭</span><span class="text-slate-100 font-mono">Space</span></div>
+                <div class="flex justify-between"><span>홀드</span><span class="text-slate-100 font-mono">C / Shift</span></div>
+                <div class="flex justify-between"><span>일시정지</span><span class="text-slate-100 font-mono">P</span></div>
+            </div>
+        </aside>
+
+        <!-- 중앙 게임 보드 (10x20 Canvas) -->
+        <section class="relative order-1 md:order-2 flex flex-col items-center">
+            <div class="board-frame rounded-2xl overflow-hidden relative p-1">
+                <canvas id="gameCanvas" width="300" height="600" class="rounded-xl max-w-[82vw] sm:max-w-none h-auto"></canvas>
+
+                <!-- 시작 화면 오버레이 -->
+                <div id="startOverlay" class="absolute inset-0 bg-slate-950/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+                    <div class="mb-4 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-bold tracking-widest">
+                        ARCADE EDITION
+                    </div>
+                    <h2 class="text-3xl sm:text-4xl font-black font-display neon-title text-white mb-2">TETRIS</h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mb-6 leading-relaxed">
+                        블록을 쌓아 줄을 완성하세요!<br>
+                        10줄마다 레벨이 오르고 속도가 빨라집니다.
+                    </p>
+                    <button id="startBtn" type="button" class="primary-btn rounded-2xl px-8 py-3.5 text-base font-black text-slate-950 cursor-pointer">
+                        게임 시작
+                    </button>
+                </div>
+
+                <!-- 일시정지 오버레이 -->
+                <div id="pauseOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+                    <h2 class="text-2xl sm:text-3xl font-black text-cyan-300 neon-title mb-2">일시정지</h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mb-6">계속 플레이하려면 재개 버튼을 누르세요.</p>
+                    <div class="flex flex-col gap-3 w-44">
+                        <button id="resumeBtn" type="button" class="primary-btn rounded-2xl py-3 text-sm font-black text-slate-950 cursor-pointer">
+                            계속하기
+                        </button>
+                        <button id="restartFromPauseBtn" type="button" class="arcade-btn rounded-2xl py-2.5 text-sm font-bold text-slate-200 cursor-pointer">
+                            다시 시작
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 게임 오버 오버레이 -->
+                <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+                    <div class="text-rose-400 text-xs font-bold tracking-widest mb-1">GAME OVER</div>
+                    <h2 class="text-2xl sm:text-3xl font-black text-white mb-4">게임 종료</h2>
+                    <div class="w-full max-w-[210px] neon-panel rounded-2xl p-3.5 mb-5 flex flex-col gap-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">최종 점수</span>
+                            <span id="finalScore" class="font-display font-bold text-cyan-300">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">최고 점수</span>
+                            <span id="finalHighScore" class="font-display font-bold text-amber-300">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">제거한 줄</span>
+                            <span id="finalLines" class="font-display font-bold text-fuchsia-300">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">달성 레벨</span>
+                            <span id="finalLevel" class="font-display font-bold text-emerald-300">1</span>
+                        </div>
+                    </div>
+                    <button id="restartBtn" type="button" class="primary-btn rounded-2xl px-8 py-3 text-sm font-black text-slate-950 cursor-pointer">
+                        다시 시작
+                    </button>
+                </div>
+            </div>
+
+            <!-- 콤보 / 테트리스 알림 배지 (보드 위 플로팅) -->
+            <div id="toastMessage" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 opacity-0 transition-all duration-300 z-10 px-3 py-1 rounded-full bg-slate-900/90 border border-cyan-400/70 text-cyan-200 font-black text-xs shadow-[0_0_15px_rgba(34,211,238,0.5)]">
+                TETRIS!
+            </div>
+        </section>
+
+        <!-- 오른쪽 사이드바 (데스크톱 전용) -->
+        <aside class="hidden md:flex w-40 flex-col gap-3 order-3">
+            <!-- 다음 블록 -->
+            <div class="neon-panel rounded-2xl p-3 flex flex-col items-center">
+                <span class="w-full text-xs font-bold text-cyan-300 tracking-wide mb-2">다음 블록</span>
+                <canvas id="nextCanvas" width="112" height="84" class="rounded-lg bg-slate-950/70 border border-slate-800"></canvas>
+            </div>
+
+            <!-- 점수 패널 -->
+            <div class="neon-panel rounded-2xl p-3 flex flex-col gap-1">
+                <span class="text-xs font-semibold text-slate-400">점수</span>
+                <span id="scoreDesktop" class="text-xl font-display font-extrabold text-cyan-300 tracking-wide">0</span>
+            </div>
+
+            <!-- 최고 점수 패널 -->
+            <div class="neon-panel rounded-2xl p-3 flex flex-col gap-1">
+                <span class="text-xs font-semibold text-slate-400">최고 점수</span>
+                <span id="highScoreDesktop" class="text-lg font-display font-bold text-amber-300 tracking-wide">0</span>
+            </div>
+
+            <!-- 레벨 & 제거한 줄 -->
+            <div class="neon-panel rounded-2xl p-3 grid grid-cols-2 gap-2">
+                <div class="flex flex-col">
+                    <span class="text-[11px] font-semibold text-slate-400">레벨</span>
+                    <span id="levelDesktop" class="text-lg font-display font-bold text-emerald-300">1</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-[11px] font-semibold text-slate-400">제거한 줄</span>
+                    <span id="linesDesktop" class="text-lg font-display font-bold text-fuchsia-300">0</span>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 모바일 / 마우스 터치 컨트롤 버튼 영역 -->
+    <section class="w-full max-w-md mt-3 sm:mt-4 px-1" aria-label="터치 컨트롤">
+        <div class="grid grid-cols-4 gap-2 sm:gap-2.5">
+            <!-- 왼쪽 -->
+            <button id="btnLeft" type="button" class="arcade-btn rounded-2xl py-3 sm:py-3.5 text-lg font-black text-cyan-200 flex flex-col items-center justify-center cursor-pointer" aria-label="왼쪽 이동">
+                <span>◀</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">이동</span>
+            </button>
+            <!-- 소프트 드롭 -->
+            <button id="btnDown" type="button" class="arcade-btn rounded-2xl py-3 sm:py-3.5 text-lg font-black text-cyan-200 flex flex-col items-center justify-center cursor-pointer" aria-label="아래로 내리기">
+                <span>▼</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">내리기</span>
+            </button>
+            <!-- 오른쪽 -->
+            <button id="btnRight" type="button" class="arcade-btn rounded-2xl py-3 sm:py-3.5 text-lg font-black text-cyan-200 flex flex-col items-center justify-center cursor-pointer" aria-label="오른쪽 이동">
+                <span>▶</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">이동</span>
+            </button>
+            <!-- 시계 회전 -->
+            <button id="btnRotateCW" type="button" class="arcade-btn rounded-2xl py-3 sm:py-3.5 text-lg font-black text-emerald-300 flex flex-col items-center justify-center cursor-pointer" aria-label="시계 방향 회전">
+                <span>↻</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">회전</span>
+            </button>
+
+            <!-- 반시계 회전 -->
+            <button id="btnRotateCCW" type="button" class="arcade-btn rounded-2xl py-2.5 sm:py-3 text-base font-black text-indigo-300 flex flex-col items-center justify-center cursor-pointer" aria-label="반시계 방향 회전">
+                <span>↺</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">역회전</span>
+            </button>
+            <!-- 홀드 -->
+            <button id="btnHold" type="button" class="arcade-btn rounded-2xl py-2.5 sm:py-3 text-sm font-black text-amber-300 flex flex-col items-center justify-center cursor-pointer" aria-label="블록 홀드">
+                <span>HOLD</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">홀드</span>
+            </button>
+            <!-- 하드 드롭 (2칸 차지) -->
+            <button id="btnHardDrop" type="button" class="col-span-2 arcade-btn rounded-2xl py-2.5 sm:py-3 text-sm font-black text-fuchsia-300 flex flex-col items-center justify-center cursor-pointer" aria-label="하드 드롭">
+                <span>⤓ DROP</span>
+                <span class="text-[10px] font-semibold text-slate-400 mt-0.5">즉시 낙하 (Space)</span>
+            </button>
+        </div>
+    </section>
+
+    <script>
+        /**
+         * 네온 테트리스 (Classic 10x20 Tetris)
+         * - 7-bag 랜덤 생성기
+         * - 고스트 블록 미리보기
+         * - 홀드(Hold) 기능
+         * - 벽 킥(Wall Kick) 지원 회전 (시계/반시계)
+         * - 클래식 점수 계산 및 10줄마다 레벨업/속도 증가
+         * - localStorage 최고 점수 저장
+         */
+
+        (function () {
+            'use strict';
+
+            // ===== 상수 정의 =====
+            const COLS = 10;
+            const ROWS = 20;
+            const BLOCK_SIZE = 30; // 논리 캔버스 크기: 300x600
+            const STORAGE_KEY = 'neon_tetris_high_score_v1';
+
+            // 7종 테트로미노 정의 (형태 및 네온 컬러)
+            const TETROMINOES = {
+                I: {
+                    color: '#22d3ee', // 시안
+                    glow: 'rgba(34, 211, 238, 0.5)',
+                    matrix: [
+                        [0, 0, 0, 0],
+                        [1, 1, 1, 1],
+                        [0, 0, 0, 0],
+                        [0, 0, 0, 0]
+                    ]
+                },
+                J: {
+                    color: '#3b82f6', // 블루
+                    glow: 'rgba(59, 130, 246, 0.5)',
+                    matrix: [
+                        [1, 0, 0],
+                        [1, 1, 1],
+                        [0, 0, 0]
+                    ]
+                },
+                L: {
+                    color: '#fb923c', // 오렌지
+                    glow: 'rgba(251, 146, 60, 0.5)',
+                    matrix: [
+                        [0, 0, 1],
+                        [1, 1, 1],
+                        [0, 0, 0]
+                    ]
+                },
+                O: {
+                    color: '#facc15', // 옐로우
+                    glow: 'rgba(250, 204, 21, 0.5)',
+                    matrix: [
+                        [1, 1],
+                        [1, 1]
+                    ]
+                },
+                S: {
+                    color: '#4ade80', // 그린
+                    glow: 'rgba(74, 222, 128, 0.5)',
+                    matrix: [
+                        [0, 1, 1],
+                        [1, 1, 0],
+                        [0, 0, 0]
+                    ]
+                },
+                T: {
+                    color: '#c084fc', // 퍼플
+                    glow: 'rgba(192, 132, 252, 0.5)',
+                    matrix: [
+                        [0, 1, 0],
+                        [1, 1, 1],
+                        [0, 0, 0]
+                    ]
+                },
+                Z: {
+                    color: '#f43f5e', // 로즈 레드
+                    glow: 'rgba(244, 63, 94, 0.5)',
+                    matrix: [
+                        [1, 1, 0],
+                        [0, 1, 1],
+                        [0, 0, 0]
+                    ]
+                }
+            };
+
+            const PIECE_KEYS = Object.keys(TETROMINOES);
+            const LINE_SCORES = {
+                1: 100,
+                2: 300,
+                3: 500,
+                4: 800
+            };
+
+            // ===== DOM 요소 참조 =====
+            const gameCanvas = document.getElementById('gameCanvas');
+            const ctx = gameCanvas.getContext('2d');
+
+            const holdCanvas = document.getElementById('holdCanvas');
+            const holdCtx = holdCanvas.getContext('2d');
+
+            const nextCanvas = document.getElementById('nextCanvas');
+            const nextCtx = nextCanvas.getContext('2d');
+
+            const nextCanvasMobile = document.getElementById('nextCanvasMobile');
+            const nextCtxMobile = nextCanvasMobile.getContext('2d');
+
+            const startOverlay = document.getElementById('startOverlay');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+            const toastMessage = document.getElementById('toastMessage');
+
+            const scoreDesktop = document.getElementById('scoreDesktop');
+            const highScoreDesktop = document.getElementById('highScoreDesktop');
+            const levelDesktop = document.getElementById('levelDesktop');
+            const linesDesktop = document.getElementById('linesDesktop');
+
+            const scoreMobile = document.getElementById('scoreMobile');
+            const highScoreMobile = document.getElementById('highScoreMobile');
+            const levelMobile = document.getElementById('levelMobile');
+            const linesMobile = document.getElementById('linesMobile');
+
+            const finalScore = document.getElementById('finalScore');
+            const finalHighScore = document.getElementById('finalHighScore');
+            const finalLines = document.getElementById('finalLines');
+            const finalLevel = document.getElementById('finalLevel');
+
+            // ===== 게임 상태 변수 =====
+            let board = createEmptyBoard();
+            let bag = [];
+            let currentPiece = null;
+            let nextPieceType = null;
+            let holdPieceType = null;
+            let canHold = true;
+
+            let score = 0;
+            let highScore = loadHighScore();
+            let level = 1;
+            let lines = 0;
+
+            let isPlaying = false;
+            let isPaused = false;
+            let isGameOver = false;
+
+            let dropCounter = 0;
+            let lastTime = 0;
+            let animationId = null;
+            let toastTimer = null;
+
+            // ===== 유틸리티 함수 =====
+            function createEmptyBoard() {
+                return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+            }
+
+            function loadHighScore() {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEY);
+                    const parsed = parseInt(saved, 10);
+                    return Number.isNaN(parsed) ? 0 : parsed;
+                } catch (err) {
+                    return 0;
+                }
+            }
+
+            function saveHighScore(value) {
+                try {
+                    localStorage.setItem(STORAGE_KEY, String(value));
+                } catch (err) {
+                    // localStorage 사용 불가 환경 무시
+                }
+            }
+
+            function cloneMatrix(matrix) {
+                return matrix.map(row => [...row]);
+            }
+
+            function getDropInterval() {
+                // 레벨이 오를수록 낙하 간격 감소 (최소 85ms)
+                return Math.max(85, 800 - (level - 1) * 65);
+            }
+
+            function showToast(text) {
+                if (toastTimer) clearTimeout(toastTimer);
+                toastMessage.textContent = text;
+                toastMessage.classList.remove('opacity-0', '-translate-y-2');
+                toastMessage.classList.add('opacity-100', 'translate-y-0');
+
+                toastTimer = setTimeout(() => {
+                    toastMessage.classList.remove('opacity-100', 'translate-y-0');
+                    toastMessage.classList.add('opacity-0', '-translate-y-2');
+                }, 1100);
+            }
+
+            function updateUI() {
+                if (score > highScore) {
+                    highScore = score;
+                    saveHighScore(highScore);
+                }
+
+                const sText = score.toLocaleString('ko-KR');
+                const hText = highScore.toLocaleString('ko-KR');
+
+                scoreDesktop.textContent = sText;
+                highScoreDesktop.textContent = hText;
+                levelDesktop.textContent = String(level);
+                linesDesktop.textContent = String(lines);
+
+                scoreMobile.textContent = sText;
+                highScoreMobile.textContent = hText;
+                levelMobile.textContent = String(level);
+                linesMobile.textContent = String(lines);
+            }
+
+            // ===== 7-Bag 랜덤 생성 =====
+            function refillBag() {
+                const newBag = [...PIECE_KEYS];
+                for (let i = newBag.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [newBag[i], newBag[j]] = [newBag[j], newBag[i]];
+                }
+                bag.push(...newBag);
+            }
+
+            function getNextFromBag() {
+                if (bag.length === 0) refillBag();
+                return bag.shift();
+            }
+
+            function createPiece(type) {
+                const def = TETROMINOES[type];
+                const matrix = cloneMatrix(def.matrix);
+                return {
+                    type,
+                    matrix,
+                    color: def.color,
+                    glow: def.glow,
+                    x: Math.floor((COLS - matrix[0].length) / 2),
+                    y: type === 'I' ? -1 : 0
+                };
+            }
+
+            // ===== 충돌 감지 =====
+            function isValidMove(matrix, offsetX, offsetY) {
+                for (let r = 0; r < matrix.length; r++) {
+                    for (let c = 0; c < matrix[r].length; c++) {
+                        if (!matrix[r][c]) continue;
+                        const newX = offsetX + c;
+                        const newY = offsetY + r;
+
+                        if (newX < 0 || newX >= COLS || newY >= ROWS) {
+                            return false;
+                        }
+                        if (newY >= 0 && board[newY][newX] !== null) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            // ===== 회전 로직 (벽 킥 포함) =====
+            function rotateMatrix(matrix, dir) {
+                const N = matrix.length;
+                const rotated = Array.from({ length: N }, () => Array(N).fill(0));
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        if (dir > 0) {
+                            // 시계 방향
+                            rotated[c][N - 1 - r] = matrix[r][c];
+                        } else {
+                            // 반시계 방향
+                            rotated[N - 1 - c][r] = matrix[r][c];
+                        }
+                    }
+                }
+                return rotated;
+            }
+
+            function rotatePiece(dir) {
+                if (!canControl()) return;
+                if (currentPiece.type === 'O') return; // O 블록은 회전 불필요
+
+                const rotated = rotateMatrix(currentPiece.matrix, dir);
+                const kicks = [0, -1, 1, -2, 2];
+
+                for (const kickX of kicks) {
+                    if (isValidMove(rotated, currentPiece.x + kickX, currentPiece.y)) {
+                        currentPiece.matrix = rotated;
+                        currentPiece.x += kickX;
+                        render();
+                        return;
+                    }
+                }
+            }
+
+            // ===== 블록 이동 / 드롭 / 고정 =====
+            function canControl() {
+                return isPlaying && !isPaused && !isGameOver && currentPiece !== null;
+            }
+
+            function moveHorizontal(dx) {
+                if (!canControl()) return;
+                if (isValidMove(currentPiece.matrix, currentPiece.x + dx, currentPiece.y)) {
+                    currentPiece.x += dx;
+                    render();
+                }
+            }
+
+            function softDrop(byUser = false) {
+                if (!canControl()) return false;
+                if (isValidMove(currentPiece.matrix, currentPiece.x, currentPiece.y + 1)) {
+                    currentPiece.y++;
+                    if (byUser) {
+                        score += 1;
+                        updateUI();
+                    }
+                    dropCounter = 0;
+                    render();
+                    return true;
+                } else {
+                    lockPiece();
+                    return false;
+                }
+            }
+
+            function hardDrop() {
+                if (!canControl()) return;
+                let droppedRows = 0;
+                while (isValidMove(currentPiece.matrix, currentPiece.x, currentPiece.y + 1)) {
+                    currentPiece.y++;
+                    droppedRows++;
+                }
+                if (droppedRows > 0) {
+                    score += droppedRows * 2;
+                    updateUI();
+                }
+                lockPiece();
+            }
+
+            function holdCurrentPiece() {
+                if (!canControl() || !canHold) return;
+
+                const currentType = currentPiece.type;
+                if (holdPieceType === null) {
+                    holdPieceType = currentType;
+                    spawnNextPiece();
+                } else {
+                    const swapType = holdPieceType;
+                    holdPieceType = currentType;
+                    currentPiece = createPiece(swapType);
+                }
+
+                canHold = false;
+                drawPreviewCanvas(holdCtx, holdCanvas, holdPieceType);
+                render();
+            }
+
+            function lockPiece() {
+                const { matrix, x, y, type } = currentPiece;
+                for (let r = 0; r < matrix.length; r++) {
+                    for (let c = 0; c < matrix[r].length; c++) {
+                        if (!matrix[r][c]) continue;
+                        const boardY = y + r;
+                        const boardX = x + c;
+                        if (boardY < 0) {
+                            triggerGameOver();
+                            return;
+                        }
+                        board[boardY][boardX] = type;
+                    }
+                }
+
+                clearCompletedLines();
+                canHold = true;
+                spawnNextPiece();
+                render();
+            }
+
+            function clearCompletedLines() {
+                let cleared = 0;
+
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (board[r].every(cell => cell !== null)) {
+                        board.splice(r, 1);
+                        board.unshift(Array(COLS).fill(null));
+                        cleared++;
+                        r++; // 같은 인덱스 다시 검사
+                    }
+                }
+
+                if (cleared > 0) {
+                    const base = LINE_SCORES[cleared] || 100 * cleared;
+                    score += base * level;
+                    lines += cleared;
+
+                    const newLevel = Math.floor(lines / 10) + 1;
+                    if (newLevel > level) {
+                        level = newLevel;
+                        showToast(`레벨 ${level}!`);
+                    } else if (cleared === 4) {
+                        showToast('TETRIS! +800');
+                    } else if (cleared === 3) {
+                        showToast('트리플! +500');
+                    } else if (cleared === 2) {
+                        showToast('더블! +300');
+                    }
+
+                    updateUI();
+                }
+            }
+
+            function spawnNextPiece() {
+                if (nextPieceType === null) {
+                    nextPieceType = getNextFromBag();
+                }
+                currentPiece = createPiece(nextPieceType);
+                nextPieceType = getNextFromBag();
+
+                drawPreviewCanvas(nextCtx, nextCanvas, nextPieceType);
+                drawPreviewCanvas(nextCtxMobile, nextCanvasMobile, nextPieceType);
+
+                if (!isValidMove(currentPiece.matrix, currentPiece.x, currentPiece.y)) {
+                    triggerGameOver();
+                }
+            }
+
+            function getGhostY() {
+                if (!currentPiece) return 0;
+                let ghostY = currentPiece.y;
+                while (isValidMove(currentPiece.matrix, currentPiece.x, ghostY + 1)) {
+                    ghostY++;
+                }
+                return ghostY;
+            }
+
+            // ===== 렌더링 =====
+            function drawBlock(context, x, y, size, color, glow, isGhost = false) {
+                const px = x * size;
+                const py = y * size;
+                const pad = 1.5;
+
+                context.save();
+
+                if (isGhost) {
+                    context.strokeStyle = color;
+                    context.globalAlpha = 0.35;
+                    context.lineWidth = 2;
+                    context.strokeRect(px + 2, py + 2, size - 4, size - 4);
+                    context.fillStyle = color;
+                    context.globalAlpha = 0.08;
+                    context.fillRect(px + 2, py + 2, size - 4, size - 4);
+                    context.restore();
+                    return;
+                }
+
+                // 외부 네온 광택
+                context.shadowColor = glow || color;
+                context.shadowBlur = 8;
+
+                // 기본 블록 채우기
+                context.fillStyle = color;
+                context.fillRect(px + pad, py + pad, size - pad * 2, size - pad * 2);
+
+                // 입체 하이라이트 (상단/좌측)
+                context.shadowBlur = 0;
+                context.fillStyle = 'rgba(255, 255, 255, 0.28)';
+                context.fillRect(px + pad, py + pad, size - pad * 2, 4);
+                context.fillRect(px + pad, py + pad, 4, size - pad * 2);
+
+                // 내부 어두운 테두리 (하단/우측)
+                context.fillStyle = 'rgba(0, 0, 0, 0.32)';
+                context.fillRect(px + pad, py + size - pad - 4, size - pad * 2, 4);
+                context.fillRect(px + size - pad - 4, py + pad, 4, size - pad * 2);
+
+                context.restore();
+            }
+
+            function drawGrid() {
+                ctx.fillStyle = '#030712';
+                ctx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+                ctx.strokeStyle = 'rgba(30, 41, 59, 0.75)';
+                ctx.lineWidth = 1;
+
+                for (let c = 1; c < COLS; c++) {
+                    const x = c * BLOCK_SIZE + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, gameCanvas.height);
+                    ctx.stroke();
+                }
+
+                for (let r = 1; r < ROWS; r++) {
+                    const y = r * BLOCK_SIZE + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(gameCanvas.width, y);
+                    ctx.stroke();
+                }
+            }
+
+            function render() {
+                drawGrid();
+
+                // 고정된 보드 블록 그리기
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const type = board[r][c];
+                        if (type) {
+                            const def = TETROMINOES[type];
+                            drawBlock(ctx, c, r, BLOCK_SIZE, def.color, def.glow, false);
+                        }
+                    }
+                }
+
+                // 현재 블록 및 고스트 블록 그리기
+                if (currentPiece) {
+                    const ghostY = getGhostY();
+                    const { matrix, x, y, color, glow } = currentPiece;
+
+                    // 고스트
+                    for (let r = 0; r < matrix.length; r++) {
+                        for (let c = 0; c < matrix[r].length; c++) {
+                            if (matrix[r][c] && ghostY + r >= 0) {
+                                drawBlock(ctx, x + c, ghostY + r, BLOCK_SIZE, color, glow, true);
+                            }
+                        }
+                    }
+
+                    // 실제 블록
+                    for (let r = 0; r < matrix.length; r++) {
+                        for (let c = 0; c < matrix[r].length; c++) {
+                            if (matrix[r][c] && y + r >= 0) {
+                                drawBlock(ctx, x + c, y + r, BLOCK_SIZE, color, glow, false);
+                            }
+                        }
+                    }
+                }
+            }
+
+            function drawPreviewCanvas(context, canvas, type) {
+                context.clearRect(0, 0, canvas.width, canvas.height);
+                if (!type) return;
+
+                const def = TETROMINOES[type];
+                const matrix = def.matrix;
+                const rows = matrix.length;
+                const cols = matrix[0].length;
+
+                // 실제 채워진 영역 계산으로 정중앙 정렬
+                let minR = rows, maxR = -1, minC = cols, maxC = -1;
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (matrix[r][c]) {
+                            if (r < minR) minR = r;
+                            if (r > maxR) maxR = r;
+                            if (c < minC) minC = c;
+                            if (c > maxC) maxC = c;
+                        }
+                    }
+                }
+
+                const pieceW = maxC - minC + 1;
+                const pieceH = maxR - minR + 1;
+                const blockSize = Math.floor(Math.min(canvas.width / 5, canvas.height / 4));
+                const offsetX = (canvas.width - pieceW * blockSize) / 2;
+                const offsetY = (canvas.height - pieceH * blockSize) / 2;
+
+                for (let r = minR; r <= maxR; r++) {
+                    for (let c = minC; c <= maxC; c++) {
+                        if (matrix[r][c]) {
+                            const drawX = (offsetX / blockSize) + (c - minC);
+                            const drawY = (offsetY / blockSize) + (r - minR);
+                            drawBlock(context, drawX, drawY, blockSize, def.color, def.glow, false);
+                        }
+                    }
+                }
+            }
+
+            // ===== 게임 루프 & 상태 전환 =====
+            function gameLoop(time = 0) {
+                if (!isPlaying || isPaused || isGameOver) return;
+
+                const deltaTime = time - lastTime;
+                lastTime = time;
+                dropCounter += deltaTime;
+
+                if (dropCounter >= getDropInterval()) {
+                    softDrop(false);
+                    dropCounter = 0;
+                }
+
+                render();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+
+            function startGame() {
+                if (animationId) cancelAnimationFrame(animationId);
+
+                board = createEmptyBoard();
+                bag = [];
+                holdPieceType = null;
+                canHold = true;
+                score = 0;
+                level = 1;
+                lines = 0;
+
+                isPlaying = true;
+                isPaused = false;
+                isGameOver = false;
+                dropCounter = 0;
+
+                startOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+
+                nextPieceType = getNextFromBag();
+                spawnNextPiece();
+                drawPreviewCanvas(holdCtx, holdCanvas, null);
+                updateUI();
+                render();
+
+                lastTime = performance.now();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+
+            function togglePause() {
+                if (!isPlaying || isGameOver) return;
+                isPaused = !isPaused;
+
+                if (isPaused) {
+                    pauseOverlay.classList.remove('hidden');
+                    if (animationId) cancelAnimationFrame(animationId);
+                } else {
+                    pauseOverlay.classList.add('hidden');
+                    lastTime = performance.now();
+                    animationId = requestAnimationFrame(gameLoop);
+                }
+            }
+
+            function triggerGameOver() {
+                isGameOver = true;
+                isPlaying = false;
+                if (animationId) cancelAnimationFrame(animationId);
+
+                updateUI();
+                finalScore.textContent = score.toLocaleString('ko-KR');
+                finalHighScore.textContent = highScore.toLocaleString('ko-KR');
+                finalLines.textContent = String(lines);
+                finalLevel.textContent = String(level);
+
+                gameOverOverlay.classList.remove('hidden');
+            }
+
+            // ===== 키보드 이벤트 =====
+            window.addEventListener('keydown', (e) => {
+                const key = e.key;
+
+                // 게임 중 방향키/스페이스 스크롤 방지
+                if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', ' '].includes(key)) {
+                    e.preventDefault();
+                }
+
+                if (key === 'p' || key === 'P') {
+                    togglePause();
+                    return;
+                }
+
+                if (!canControl()) return;
+
+                switch (key) {
+                    case 'ArrowLeft':
+                        moveHorizontal(-1);
+                        break;
+                    case 'ArrowRight':
+                        moveHorizontal(1);
+                        break;
+                    case 'ArrowDown':
+                        softDrop(true);
+                        break;
+                    case 'ArrowUp':
+                    case 'x':
+                    case 'X':
+                        rotatePiece(1);
+                        break;
+                    case 'z':
+                    case 'Z':
+                        rotatePiece(-1);
+                        break;
+                    case ' ':
+                        hardDrop();
+                        break;
+                    case 'c':
+                    case 'C':
+                    case 'Shift':
+                        holdCurrentPiece();
+                        break;
+                }
+            });
+
+            // ===== 버튼 이벤트 연결 =====
+            document.getElementById('startBtn').addEventListener('click', startGame);
+            document.getElementById('restartBtn').addEventListener('click', startGame);
+            document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+            document.getElementById('resumeBtn').addEventListener('click', togglePause);
+            document.getElementById('pauseTopBtn').addEventListener('click', togglePause);
+
+            // 터치/클릭 컨트롤 버튼
+            const bindAction = (id, fn) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    fn();
+                });
+            };
+
+            bindAction('btnLeft', () => moveHorizontal(-1));
+            bindAction('btnRight', () => moveHorizontal(1));
+            bindAction('btnDown', () => softDrop(true));
+            bindAction('btnRotateCW', () => rotatePiece(1));
+            bindAction('btnRotateCCW', () => rotatePiece(-1));
+            bindAction('btnHold', () => holdCurrentPiece());
+            bindAction('btnHardDrop', () => hardDrop());
+
+            // 초기 화면 렌더링
+            window.addEventListener('load', () => {
+                updateUI();
+                drawGrid();
+                drawPreviewCanvas(holdCtx, holdCanvas, null);
+                drawPreviewCanvas(nextCtx, nextCanvas, null);
+                drawPreviewCanvas(nextCtxMobile, nextCanvasMobile, null);
+            });
+        })();
+    </script>
+</body>
+</html>
